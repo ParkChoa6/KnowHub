@@ -1,0 +1,28 @@
+# 实测报告
+
+实验日期 2026-11-25。上游基线 `aa2b50c`。本地 Windows 通过 Java 21.0.13.1、Maven 3.9.12、MySQL 8.0.45、Redis Windows 8.10.3 和 Kafka 4.2.2 运行 API。固定 12 条 SQL 发布态夹具，核心脚本每次注册独立账号。原始脱敏数据见 [HTTP 与 Feed 样本](evidence/core-feed-20261125.json) 和 [Kafka 异常后复测](evidence/core-after-kafka-error-20261125.json)。
+
+| 检查 | 结果 |
+| --- | --- |
+| Maven 构建 | 启用隔离 Redis 测试，32 个测试通过，0 失败、0 错误、0 跳过。最初 JWT 测试因缺 PEM 失败，改用临时 RSA 对后通过。 |
+| Compose | Compose v2.39.4 的 `config --quiet` 通过。主机缺 Docker Engine，容器未实际启动。 |
+| API 与认证 | 真实 HTTP 健康检查返回 UP。匿名调用 `/me` 被拒绝；注册、Bearer 访问、刷新轮换、顺序重用拒绝全部通过。 |
+| 关注 | 原版重复关注返回 true。修复后重复关注和重复取关无状态变化，已取消关系上 8 并发重新关注仅 1 次改变。更早的 Redis 3.2 fallback 在限流 Lua 遇到 TIME 后写命令时失败。 |
+| Outbox 故障 | 在独立 MySQL 用仅匹配本次测试 UID 的触发器拒绝 Outbox 写入。HTTP 500 后关系行 0 条；移除触发器后重试成功，Outbox 创建事件 1 条。触发器已移除，临时 MySQL 配置已恢复。 |
+| 点赞 | 同一账户、同一内容、8 并发，仅 1 次 `changed=true`。重复取消不再改变状态。 |
+| Kafka 异常 | 无效 JSON 注入位点 2。默认错误处理在 1 次初试和 9 次重试后记录错误，随后又消费 2 条正常增量。消费组位点 5、主题末端 5、积压 0。本地无独立 DLQ。 |
+| 重启 | 为加载修复版替换 API 进程，保留 MySQL、Redis、Kafka；恢复后健康检查与核心回归通过。整个 Compose 栈的停止与恢复仍待验证。 |
+| Feed | 匿名分页顺序及 `hasMore` 正确。6 个页尺寸各测 1 次 DB 回源、10 次 Caffeine 命中，响应一致；日志用于确认路径。 |
+
+## Feed 数据
+
+| 路径 | 样本 | HTTP 往返中位数 |
+| --- | ---: | ---: |
+| MySQL 回源 | 6 | 21.867 ms |
+| Caffeine 热读 | 60 | 4.216 ms |
+
+使用同机回环 HTTP、匿名串行请求、首页、每页 3～8 条。包括客户端开销，冷热样本量不同，且存在 JVM 预热和偶发长尾。这个实验用于验证路径和建立本机基线。后续需要独立测 Redis 片段、并发吞吐和生产级容量。
+
+## 故障实验复跑
+
+在无业务数据的独立 `knowhub` MySQL 上，为测试用户提供本库 TRIGGER 权限。启用 binlog 时，创建触发器还需要实例管理员配合，可临时设置 `log_bin_trust_function_creators` 并在实验后恢复原值。运行 `scripts/check_follow_rollback.py` 前将测试账号密码置于进程环境的 `MYSQL_PWD`，并传入本地 mysql 客户端和应用日志的路径。使用本项目的专用 Kafka 主题执行坏消息实验，随后用核心脚本产生正常事件，再查 consumer group 当前位点、末端和日志。

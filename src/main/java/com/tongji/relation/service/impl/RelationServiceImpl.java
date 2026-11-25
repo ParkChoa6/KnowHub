@@ -89,18 +89,17 @@ public class RelationServiceImpl implements RelationService {
         }
 
         long id = ThreadLocalRandom.current().nextLong(Long.MAX_VALUE);
-        int inserted = mapper.insertFollowing(id, fromUserId, toUserId, 1);
-
-        if (inserted > 0) {
-            try {
-                Long outId = ThreadLocalRandom.current().nextLong(Long.MAX_VALUE);
-                String payload = objectMapper.writeValueAsString(new RelationEvent("FollowCreated", fromUserId, toUserId, id));
-                outboxMapper.insert(outId, "following", id, "FollowCreated", payload);
-            } catch (Exception ignored) {}
-
-            return true;
+        // The upsert locks the unique pair, including when its values are unchanged.
+        mapper.insertFollowing(id, fromUserId, toUserId, 1);
+        Long activeId = mapper.findActiveFollowingIdForUpdate(fromUserId, toUserId);
+        if (activeId != null && activeId != id) {
+            return false;
         }
-        return false;
+        if (activeId == null && mapper.restoreFollowing(fromUserId, toUserId) != 1) {
+            throw new IllegalStateException("Could not activate following relation");
+        }
+        writeOutbox(new RelationEvent("FollowCreated", fromUserId, toUserId, id));
+        return true;
     }
 
     /**
@@ -113,15 +112,22 @@ public class RelationServiceImpl implements RelationService {
     @Transactional
     public boolean unfollow(long fromUserId, long toUserId) {
         int updated = mapper.cancelFollowing(fromUserId, toUserId);
-        if (updated > 0) {
-            try {
-                Long outId = ThreadLocalRandom.current().nextLong(Long.MAX_VALUE);
-                String payload = objectMapper.writeValueAsString(new RelationEvent("FollowCanceled", fromUserId, toUserId, null));
-                outboxMapper.insert(outId, "following", null, "FollowCanceled", payload);
-            } catch (Exception ignored) {}
-            return true;
+        if (updated == 0) {
+            return false;
         }
-        return false;
+        writeOutbox(new RelationEvent("FollowCanceled", fromUserId, toUserId, null));
+        return true;
+    }
+
+    private void writeOutbox(RelationEvent event) {
+        final String payload;
+        try {
+            payload = objectMapper.writeValueAsString(event);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            throw new IllegalStateException("Could not serialize relation event", exception);
+        }
+        long outId = ThreadLocalRandom.current().nextLong(Long.MAX_VALUE);
+        outboxMapper.insert(outId, "following", event.id(), event.type(), payload);
     }
 
     /**

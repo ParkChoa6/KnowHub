@@ -1,0 +1,118 @@
+{
+  "core": {
+    "auth": "registration, bearer access, refresh rotation, sequential replay rejected",
+    "follow": {
+      "concurrent_requests": 8,
+      "state_changes": 1,
+      "duplicate_unfollow": "unchanged"
+    },
+    "feed": "anonymous public pagination returned the expected fixtures",
+    "like": {
+      "concurrent_requests": 8,
+      "state_changes": 1,
+      "duplicate_unlike": "unchanged"
+    }
+  },
+  "feed_baseline": {
+    "samples": [
+      {
+        "size": 3,
+        "db_ms": 23.992,
+        "local_ms": [
+          5.791,
+          3.541,
+          3.563,
+          4.37,
+          3.775,
+          3.83,
+          4.451,
+          3.827,
+          4.027,
+          28.689
+        ]
+      },
+      {
+        "size": 4,
+        "db_ms": 23.552,
+        "local_ms": [
+          5.272,
+          24.533,
+          3.402,
+          3.384,
+          2.956,
+          3.678,
+          2.672,
+          2.861,
+          3.074,
+          3.496
+        ]
+      },
+      {
+        "size": 5,
+        "db_ms": 18.954,
+        "local_ms": [
+          4.816,
+          21.308,
+          3.173,
+          27.991,
+          4.183,
+          4.411,
+          4.057,
+          3.806,
+          3.18,
+          3.676
+        ]
+      },
+      {
+        "size": 6,
+        "db_ms": 18.289,
+        "local_ms": [
+          3.83,
+          4.566,
+          3.743,
+          3.398,
+          9.239,
+          5.033,
+          4.523,
+          4.678,
+          20.778,
+          4.605
+        ]
+      },
+      {
+        "size": 7,
+        "db_ms": 26.595,
+        "local_ms": [
+          5.75,
+          5.107,
+          3.231,
+          23.653,
+          30.259,
+          15.817,
+          3.684,
+          27.372,
+          3.757,
+          27.031
+        ]
+      },
+      {
+        "size": 8,
+        "db_ms": 20.182,
+        "local_ms": [
+          5.353,
+          4.25,
+          4.838,
+          4.393,
+          3.954,
+          26.368,
+          3.244,
+          3.312,
+          27.743,
+          3.795
+        ]
+      }
+    ],
+    "db_median_ms": 21.867,
+    "local_median_ms": 4.216
+  }
+}

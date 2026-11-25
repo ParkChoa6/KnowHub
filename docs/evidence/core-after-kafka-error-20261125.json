@@ -1,0 +1,16 @@
+{
+  "core": {
+    "auth": "registration, bearer access, refresh rotation, sequential replay rejected",
+    "follow": {
+      "concurrent_requests": 8,
+      "state_changes": 1,
+      "duplicate_unfollow": "unchanged"
+    },
+    "feed": "anonymous public pagination returned the expected fixtures",
+    "like": {
+      "concurrent_requests": 8,
+      "state_changes": 1,
+      "duplicate_unlike": "unchanged"
+    }
+  }
+}

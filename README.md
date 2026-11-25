@@ -1,4 +1,14 @@
-# 项目文档
+# 知汇 KnowHub｜技术知识分享平台
+
+此工作区基于 [知光后端 G-Pegasus/zhiguang_be](https://github.com/G-Pegasus/zhiguang_be) 复现，保留上游历史。适合学习 Java 后端的认证、用户关系、计数消息与 Feed 缓存。
+
+- [本地部署](docs/DEPLOYMENT.md)
+- [架构与源码审计](docs/ARCHITECTURE.md)
+- [实测报告](docs/TEST_REPORT.md)
+- [面试指南](docs/INTERVIEW_GUIDE.md)
+- [上游来源、授权与改动](docs/CONTRIBUTIONS.md)
+
+## 上游开发说明
 ## 要求
 
 - **JDK**: Java 21 (LTS)
@@ -6,7 +16,7 @@
 
 ## 本地开发配置
 
-`application.yml` 里的数据库口令、API Key、OSS 密钥全部是 `${VAR:}` 占位，**仓库里不含任何真实凭据**，所以直接 `mvn spring-boot:run` 会连不上 MySQL/Redis。先补一份本地配置：
+`application.yml` 的数据库口令、API Key 与 OSS 密钥从环境变量读取。原项目历史曾包含密钥文件，本地使用新生成的密钥。采用以下上游配置流程时，先补一份本地配置：
 
 ```bash
 cp src/main/resources/application-local.yml.example src/main/resources/application-local.yml
@@ -36,7 +46,7 @@ JWT 签名密钥（`src/main/resources/keys/`）同样不在仓库里，本地�
 mkdir -p src/main/resources/keys && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out src/main/resources/keys/private.pem && openssl rsa -pubout -in src/main/resources/keys/private.pem -out src/main/resources/keys/public.pem
 ```
 
-嫌麻烦也可以直接用 Docker Compose 跑整套依赖，配置从 `.env` 读取，见仓库根目录的 `DOCKER_DEPLOY.md`。
+使用 Docker Compose 运行知汇学习环境，见 [本地部署](docs/DEPLOYMENT.md)。
 
 <div style="display: flex; gap: 10px;">
   <img src="http://zhiguangapp.oss-cn-beijing.aliyuncs.com/posts/262804640385601536/images/20251226/11a8438f.png" width="250" />

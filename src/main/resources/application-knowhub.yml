@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: knowhub
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:19092}
+    consumer:
+      auto-offset-reset: earliest
+  elasticsearch:
+    uris: http://127.0.0.1:9
+  ai:
+    deepseek:
+      api-key: local-unused
+      base-url: http://127.0.0.1:9
+    openai:
+      api-key: local-unused
+      base-url: http://127.0.0.1:9
+    vectorstore:
+      elasticsearch:
+        initialize-schema: false
+canal:
+  enabled: false
+auth:
+  jwt:
+    issuer: knowhub
+    key-id: knowhub-local
+    private-key: ${JWT_PRIVATE_KEY}
+    public-key: ${JWT_PUBLIC_KEY}
+management:
+  health:
+    elasticsearch:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: "health,info"

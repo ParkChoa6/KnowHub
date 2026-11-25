@@ -4,11 +4,20 @@
     <insert id="insertFollowing">
         INSERT INTO following (id, from_user_id, to_user_id, rel_status, created_at, updated_at)
         VALUES (#{id}, #{fromUserId}, #{toUserId}, #{relStatus}, NOW(3), NOW(3))
-        ON DUPLICATE KEY UPDATE rel_status=VALUES(rel_status), updated_at=VALUES(updated_at)
+        ON DUPLICATE KEY UPDATE id=id
     </insert>
+    <select id="findActiveFollowingIdForUpdate" resultType="long">
+        SELECT id FROM following
+        WHERE from_user_id=#{fromUserId} AND to_user_id=#{toUserId} AND rel_status=1
+        FOR UPDATE
+    </select>
+    <update id="restoreFollowing">
+        UPDATE following SET rel_status=1, updated_at=NOW(3)
+        WHERE from_user_id=#{fromUserId} AND to_user_id=#{toUserId} AND rel_status=0
+    </update>
     <update id="cancelFollowing">
         UPDATE following SET rel_status=0, updated_at=NOW(3)
-        WHERE from_user_id=#{fromUserId} AND to_user_id=#{toUserId}
+        WHERE from_user_id=#{fromUserId} AND to_user_id=#{toUserId} AND rel_status=1
     </update>
 
     <insert id="insertFollower">

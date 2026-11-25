@@ -1,0 +1,86 @@
+name: knowhub
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run scripts/init-local.ps1 first}
+      MYSQL_DATABASE: knowhub
+      MYSQL_USER: knowhub
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run scripts/init-local.ps1 first}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./deploy/feed-fixture.sql:/docker-entrypoint-initdb.d/02-feed-fixture.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -e 'SELECT id FROM users LIMIT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Run scripts/init-local.ps1 first}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Run scripts/init-local.ps1 first}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 8s
+      timeout: 7s
+      retries: 20
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:${KNOWHUB_PORT:-18080}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: knowhub
+      MYSQL_HOST: mysql
+      MYSQL_DATABASE: knowhub
+      MYSQL_USER: knowhub
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run scripts/init-local.ps1 first}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/init-local.ps1 first}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_PRIVATE_KEY: file:/run/knowhub/private.pem
+      JWT_PUBLIC_KEY: file:/run/knowhub/public.pem
+    volumes:
+      - ./.local/keys:/run/knowhub:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+      start_period: 45s
+volumes:
+  mysql-data:
+  redis-data:
+  kafka-data:

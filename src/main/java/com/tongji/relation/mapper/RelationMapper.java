@@ -26,6 +26,12 @@ public interface RelationMapper {
                         @Param("toUserId") Long toUserId,
                         @Param("relStatus") Integer relStatus);
 
+    Long findActiveFollowingIdForUpdate(@Param("fromUserId") long fromUserId,
+                                        @Param("toUserId") long toUserId);
+
+    int restoreFollowing(@Param("fromUserId") long fromUserId,
+                         @Param("toUserId") long toUserId);
+
     /**
      * 取消关注关系（逻辑更新）。
      * @param fromUserId 发起者
