@@ -20,12 +20,12 @@ class KnowHub:
         self.read_log = read_log
         self.opener = build_opener(ProxyHandler({}))
 
-    def call(self, path, data=None, token=None, allowed=(200,)):
+    def call(self, path, data=None, token=None, allowed=(200,), *, method=None):
         headers = {"Content-Type": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
         body = json.dumps(data).encode() if data is not None else None
-        request = Request(self.base + path, data=body, headers=headers)
+        request = Request(self.base + path, data=body, headers=headers, method=method)
         try:
             response = self.opener.open(request, timeout=12)
         except HTTPError as error:
@@ -38,19 +38,23 @@ class KnowHub:
 
     def register(self, password=None, identity=None):
         identity = identity or f"knowhub-{secrets.token_hex(8)}@example.invalid"
-        account = {"identifierType": "EMAIL", "identifier": identity}
-        self.call("/api/v1/auth/send-code", {**account, "scene": "REGISTER"})
-        pattern = re.compile(rf"scene=REGISTER identifier={re.escape(identity)} code=(\d+)\b")
+        registration = {
+            "identifierType": "EMAIL", "identifier": identity,
+            "code": self.email_code(identity, "REGISTER"), "agreeTerms": True,
+        }
+        if password is not None:
+            registration["password"] = password
+        return self.call("/api/v1/auth/register", registration)
+
+    def email_code(self, identity, scene):
+        pattern = re.compile(rf"scene={re.escape(scene)} identifier={re.escape(identity)} code=(\d+)\b")
+        previous = pattern.findall(self.read_log())
+        self.call("/api/v1/auth/send-code", {"identifierType": "EMAIL", "identifier": identity, "scene": scene})
         deadline = time.monotonic() + 7
         while time.monotonic() < deadline:
-            match = pattern.search(self.read_log())
-            if match:
-                registration = {
-                    **account, "code": match[1], "agreeTerms": True,
-                }
-                if password is not None:
-                    registration["password"] = password
-                return self.call("/api/v1/auth/register", registration)
+            matches = pattern.findall(self.read_log())
+            if matches and matches != previous:
+                return matches[-1]
             time.sleep(0.2)
         raise AssertionError("Local verification sender did not log the generated test code")
 

@@ -10,6 +10,7 @@
 pwsh -File scripts/init-local.ps1
 docker compose --profile community config --quiet
 docker compose --profile community up -d --build --wait
+python -B scripts/seed_community.py
 ```
 
 API 和社区入口都只映射到回环地址，容器上传文件位于 `upload-data` 数据卷。可以通过 `KNOWHUB_FRONTEND_DIR` 配置其他本地前端目录。
@@ -31,19 +32,32 @@ python -B scripts/check_community.py --api-log .local/api.log --output .local/co
 
 验收脚本创建隔离测试账号和测试知文，指定的账号文件留在 `.local`，不包含在提交中。
 
+### 示例知文和本地验证码
+
+新库初始化后可运行 `python -B scripts/seed_community.py --api-log .local/api.log` 发布本地示例。脚本通过 Java API 创建草稿、上传 Markdown 和发布，并跳过已存在的同名示例。已有旧占位帖的实验库可加 `--retire-legacy`，通过原作者身份下架已确认的空正文夹具。
+
+前端注册页输入邮箱或手机号，点「获取验证码」。查看 API 日志中对应账号的 `scene=REGISTER` 行，复制 `code=` 后的六位数字。验证码默认有效期为 5 分钟。
+
+```powershell
+Get-Content -LiteralPath .local/api.log -Tail 40 -Wait | Select-String 'scene=REGISTER'
+# Docker Compose 部署使用容器日志
+docker compose logs -f api | Select-String 'scene=REGISTER'
+```
+
 ## 单独启动后端
 
-推荐 Docker Engine 与 Docker Compose v2。另需 PowerShell、OpenSSL（生成 RSA 密钥）和 Python 3（验证 HTTP）。Compose 使用 MySQL 8.0、Redis 7.4、Kafka 3.9.1 KRaft，镜像内用 JDK 21 和 Maven 构建。所有业务依赖位于 Compose 内部网络，主机只开放 API 的 `127.0.0.1:18080`。本地夹具包含 12 条发布态内容。
+推荐 Docker Engine 与 Docker Compose v2。另需 PowerShell、OpenSSL（生成 RSA 密钥）和 Python 3（验证 HTTP）。Compose 使用 MySQL 8.0、Redis 7.4、Kafka 3.9.1 KRaft，镜像内用 JDK 21 和 Maven 构建。所有业务依赖位于 Compose 内部网络，主机只开放 API 的 `127.0.0.1:18080`。创建示例通过本地发布脚本完成。
 
 ```powershell
 pwsh -File scripts/init-local.ps1
 docker compose config --quiet
 docker compose up -d --build --wait
 Invoke-RestMethod http://127.0.0.1:18080/actuator/health
+python -B scripts/seed_community.py --base http://127.0.0.1:18080
 python -B scripts/check_core.py --output .local/core-result.json
 ```
 
-第一次用新的测试库和缓存运行时，可加 `--feed-baseline` 并使用一个新的输出文件名。脚本要求在日志中看到 6 个尺寸各一次 DB 回源和随后十次本地命中。数据库初始化脚本仅在 MySQL 数据卷第一次建立时执行。若已有历史卷，先确认选择的是专用实验环境，再按需导入 `db/schema.sql` 与 `deploy/feed-fixture.sql`。
+第一次用新的测试库和缓存运行时，可在发布示例后加 `--feed-baseline` 并使用一个新的输出文件名。脚本要求在日志中看到 6 个尺寸各一次 DB 回源和随后十次本地命中。数据库初始化脚本仅在 MySQL 数据卷第一次建立时执行。`deploy/feed-fixture.sql` 保留用于复现之前的夹具实验。
 
 ```powershell
 docker compose ps
