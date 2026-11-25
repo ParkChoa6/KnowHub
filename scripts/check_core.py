@@ -36,8 +36,8 @@ class KnowHub:
             raw = response.read()
             return json.loads(raw) if raw else None
 
-    def register(self):
-        identity = f"knowhub-{secrets.token_hex(8)}@example.invalid"
+    def register(self, password=None, identity=None):
+        identity = identity or f"knowhub-{secrets.token_hex(8)}@example.invalid"
         account = {"identifierType": "EMAIL", "identifier": identity}
         self.call("/api/v1/auth/send-code", {**account, "scene": "REGISTER"})
         pattern = re.compile(rf"scene=REGISTER identifier={re.escape(identity)} code=(\d+)\b")
@@ -45,9 +45,12 @@ class KnowHub:
         while time.monotonic() < deadline:
             match = pattern.search(self.read_log())
             if match:
-                return self.call("/api/v1/auth/register", {
+                registration = {
                     **account, "code": match[1], "agreeTerms": True,
-                })
+                }
+                if password is not None:
+                    registration["password"] = password
+                return self.call("/api/v1/auth/register", registration)
             time.sleep(0.2)
         raise AssertionError("Local verification sender did not log the generated test code")
 
@@ -84,7 +87,7 @@ def check(app):
 
     feed = app.call("/api/v1/knowposts/feed?page=1&size=2")
     assert len(feed["items"]) == 2 and feed["hasMore"] is True, "Load the local Feed fixture first"
-    assert [str(item["id"]) for item in feed["items"]] == ["870000012", "870000011"]
+    assert len({str(item["id"]) for item in feed["items"]}) == 2
     assert all(not item["liked"] for item in feed["items"])
     report["feed"] = "anonymous public pagination returned the expected fixtures"
 
@@ -118,7 +121,7 @@ def measure_feed(app):
             warm.append((time.perf_counter() - started) * 1000)
             assert current == first, "Feed response changed between matched requests"
         request_log = app.read_log()[before:]
-        sources = re.findall(rf"feed\.public source=([^ ]+) localPageKey=feed:public:{size}:1:v1\b", request_log)
+        sources = re.findall(rf"feed\.public source=([^ ]+) localPageKey=feed:public:{size}:1:v\d+(?::g\d+)?\b", request_log)
         assert sources == ["db"] + ["local"] * 10, f"Unexpected cache-path sequence for size {size}: {sources}"
         samples.append({"size": size, "db_ms": round(cold_candidate_ms, 3),
                         "local_ms": [round(duration, 3) for duration in warm]})

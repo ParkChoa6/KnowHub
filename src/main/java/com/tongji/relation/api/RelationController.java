@@ -7,6 +7,7 @@ import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
@@ -23,6 +24,8 @@ import java.nio.charset.StandardCharsets;
 @RestController
 @RequestMapping("/api/v1/relation")
 public class RelationController {
+    @Value("${canal.enabled:true}")
+    private boolean canalEnabled = true;
     private final RelationService relationService;
     private final JwtService jwtService;
     private final StringRedisTemplate redis;
@@ -115,6 +118,15 @@ public class RelationController {
      */
     @GetMapping("/counter")
     public Map<String, Long> counter(@RequestParam("userId") long userId) {
+        Map<String, Long> counts = readCounters(userId);
+        if (!canalEnabled) {
+            counts.put("followings", (long) relationMapper.countFollowingActive(userId));
+            counts.put("followers", (long) relationMapper.countPrimaryFollowers(userId));
+        }
+        return counts;
+    }
+
+    private Map<String, Long> readCounters(long userId) {
         // 从 Redis 读取用户计数字符串（SDS，键：ucnt:{userId}）
         byte[] raw = redis.execute((RedisCallback<byte[]>)
                 c -> c.stringCommands().get(("ucnt:" + userId).getBytes(StandardCharsets.UTF_8)));

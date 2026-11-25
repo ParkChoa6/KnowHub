@@ -65,5 +65,19 @@
     <select id="countFollowerActive" resultType="int">
         SELECT COUNT(1) FROM follower WHERE to_user_id=#{toUserId} AND rel_status=1
     </select>
+    <select id="listPrimaryRelations" resultType="long">
+        <choose>
+            <when test="reverse">SELECT from_user_id FROM following WHERE to_user_id = #{userId}</when>
+            <otherwise>SELECT to_user_id FROM following WHERE from_user_id = #{userId}</otherwise>
+        </choose>
+        AND rel_status = 1
+        <if test="cursor != null">AND created_at &lt; FROM_UNIXTIME(#{cursor} / 1000.0)</if>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPrimaryFollowers" resultType="int">
+        SELECT COUNT(*) FROM following WHERE to_user_id = #{userId} AND rel_status = 1
+    </select>
 </mapper>
 

@@ -10,3 +10,5 @@
 8. **Java 基础**　Spring AOP 事务代理、非受检异常回滚、InnoDB 唯一索引冲突、当前读、JDBC 影响行数、Kafka Consumer Group。
 9. **面试**　问「直接双写 Kafka 与 DB 有什么问题？」答「两套存储各自提交，失败可能只成功一边；Outbox 将事件先与业务写在同一库事务。」问「Outbox 等于 exactly-once 吗？」答「只解决事件落库与业务变更的一致性，后续投递和消费还需独立处理确认及幂等。」
 10. **实验**　运行核心回归，观察重复关注和并发重新关注。之后在独立 MySQL 用 `scripts/check_follow_rollback.py` 观察触发器模拟 Outbox 写失败时的 HTTP 500、零关系行和恢复后唯一 Outbox 记录。
+
+本地社区关闭 Canal 时，列表和关系计数直接查询 `following`，对照页面即可确认关注、取消关注后的读写状态。Outbox 仍随关系写入，开启 Canal 的配置沿用派生表与缓存读路径。

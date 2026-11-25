@@ -16,6 +16,7 @@ import com.tongji.search.api.dto.SearchResponse;
 import com.tongji.search.api.dto.SuggestResponse;
 import com.tongji.search.service.SearchService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ import java.util.stream.Collectors;
  * - 高亮片段合并为 snippet；游标分页使用 search_after
  */
 @Service
+@Profile("!knowhub")
 @RequiredArgsConstructor
 public class SearchServiceImpl implements SearchService {
 

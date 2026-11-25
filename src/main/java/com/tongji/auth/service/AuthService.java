@@ -30,6 +30,7 @@ import com.tongji.auth.verification.VerificationService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
@@ -56,6 +57,9 @@ import org.springframework.security.oauth2.jwt.JwtException;
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    @Value("${knowhub.auth.default-avatar-url:https://static.zhiguang.cn/default-avatar.png}")
+    private String defaultAvatarUrl;
 
     private final UserService userService;
     private final VerificationService verificationService;
@@ -113,7 +117,7 @@ public class AuthService {
                 .phone(request.identifierType() == IdentifierType.PHONE ? identifier : null)
                 .email(request.identifierType() == IdentifierType.EMAIL ? identifier : null)
                 .nickname(generateNickname())
-                .avatar("https://static.zhiguang.cn/default-avatar.png")
+                .avatar(StringUtils.hasText(defaultAvatarUrl) ? defaultAvatarUrl : null)
                 .bio(null)
                 .tagsJson("[]")
                 .build();

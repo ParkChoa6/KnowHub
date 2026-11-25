@@ -16,14 +16,23 @@ import java.io.IOException;
 import java.time.Instant;
 import java.net.URL;
 import java.util.Date;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class OssStorageService {
 
     private final OssProperties props;
+    private final Optional<LocalObjectStorage> localStorage;
 
     public String uploadAvatar(long userId, MultipartFile file) {
+        if (localStorage.isPresent()) {
+            try (var stream = file.getInputStream()) {
+                return localStorage.get().storeAvatar(userId, file.getContentType(), stream);
+            } catch (IOException e) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "头像文件读取失败");
+            }
+        }
         ensureConfigured();
 
         String original = file.getOriginalFilename();

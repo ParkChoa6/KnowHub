@@ -10,6 +10,7 @@ import com.tongji.knowpost.api.dto.FeedPageResponse;
 import com.tongji.knowpost.service.KnowPostService;
 import com.tongji.knowpost.service.KnowPostFeedService;
 import com.tongji.knowpost.api.dto.KnowPostDetailResponse;
+import com.tongji.storage.LocalObjectStorage;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +18,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/v1/knowposts")
@@ -27,6 +31,7 @@ public class KnowPostController {
     private final KnowPostService service;
     private final KnowPostFeedService feedService;
     private final JwtService jwtService;
+    private final Optional<LocalObjectStorage> localStorage;
 
     /**
      * 创建草稿，返回新 ID。默认类型为 image_text。
@@ -44,8 +49,11 @@ public class KnowPostController {
     @PostMapping("/{id}/content/confirm")
     public ResponseEntity<Void> confirmContent(@PathVariable("id") long id,
                                                @Valid @RequestBody KnowPostContentConfirmRequest request,
-                                               @AuthenticationPrincipal Jwt jwt) {
+                                               @AuthenticationPrincipal Jwt jwt) throws IOException {
         long userId = jwtService.extractUserId(jwt);
+        if (localStorage.isPresent()) {
+            localStorage.get().verifyContent(id, request.objectKey(), request.size(), request.etag(), request.sha256());
+        }
         service.confirmContent(userId, id, request.objectKey(), request.etag(), request.size(), request.sha256());
         return ResponseEntity.noContent().build();
     }

@@ -8,6 +8,7 @@ import com.tongji.relation.outbox.OutboxMapper;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import com.tongji.user.mapper.UserMapper;
 import com.tongji.user.domain.User;
@@ -39,6 +40,8 @@ import org.springframework.data.redis.core.RedisCallback;
  */
 @Service
 public class RelationServiceImpl implements RelationService {
+    @Value("${canal.enabled:true}")
+    private boolean canalEnabled = true;
     private final RelationMapper mapper;
     private final OutboxMapper outboxMapper;
     private final StringRedisTemplate redis;
@@ -150,6 +153,9 @@ public class RelationServiceImpl implements RelationService {
      */
     @Override
     public List<Long> following(long userId, int limit, int offset) {
+        if (!canalEnabled) {
+            return mapper.listPrimaryRelations(userId, false, null, limit, offset);
+        }
         String key = "uf:flws:" + userId;
         return getListWithOffset(
                 key,
@@ -172,6 +178,9 @@ public class RelationServiceImpl implements RelationService {
      */
     @Override
     public List<Long> followers(long userId, int limit, int offset) {
+        if (!canalEnabled) {
+            return mapper.listPrimaryRelations(userId, true, null, limit, offset);
+        }
         String key = "uf:fans:" + userId;
         return getListWithOffset(
                 key,
@@ -212,6 +221,9 @@ public class RelationServiceImpl implements RelationService {
      */
     @Override
     public List<Long> followingCursor(long userId, int limit, Long cursor) {
+        if (!canalEnabled) {
+            return mapper.listPrimaryRelations(userId, false, cursor, limit, 0);
+        }
         String key = "uf:flws:" + userId;
         return getListWithCursor(
                 key,
@@ -232,6 +244,9 @@ public class RelationServiceImpl implements RelationService {
      */
     @Override
     public List<Long> followersCursor(long userId, int limit, Long cursor) {
+        if (!canalEnabled) {
+            return mapper.listPrimaryRelations(userId, true, cursor, limit, 0);
+        }
         String key = "uf:fans:" + userId;
         return getListWithCursor(
                 key,

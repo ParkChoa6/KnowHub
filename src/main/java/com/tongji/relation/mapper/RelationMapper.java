@@ -123,6 +123,11 @@ public interface RelationMapper {
      */
     int countFollowingActive(@Param("fromUserId") Long fromUserId);
 
+    int countPrimaryFollowers(@Param("userId") long userId);
+
+    List<Long> listPrimaryRelations(@Param("userId") long userId, @Param("reverse") boolean reverse,
+                                    @Param("cursor") Long cursor, @Param("limit") int limit, @Param("offset") int offset);
+
     /**
      * 统计粉丝数（有效关系）。
      */

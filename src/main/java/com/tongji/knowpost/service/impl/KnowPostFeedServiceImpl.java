@@ -1,7 +1,8 @@
 package com.tongji.knowpost.service.impl;
 
 import com.tongji.knowpost.service.KnowPostFeedService;
-import com.fasterxml.jackson.core.type.TypeReference;
+import com.tongji.knowpost.service.FeedCacheVersion;
+import com.tongji.knowpost.service.FeedItemAssembler;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.knowpost.api.dto.FeedItemResponse;
 import com.tongji.knowpost.api.dto.FeedPageResponse;
@@ -20,7 +21,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
@@ -32,11 +32,12 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
     private final CounterService counterService;
+    private final FeedItemAssembler feedItems;
     private final Cache<String, FeedPageResponse> feedPublicCache;
     private final Cache<String, FeedPageResponse> feedMineCache;
     private final HotKeyDetector hotKey;
     private static final Logger log = LoggerFactory.getLogger(KnowPostFeedServiceImpl.class);
-    private static final int LAYOUT_VER = 1;
+    private static final int LAYOUT_VER = 2;
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
 
     /**
@@ -45,6 +46,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
      * @param redis Redis 客户端
      * @param objectMapper JSON 序列化/反序列化器
      * @param counterService 点赞/收藏计数服务
+     * @param feedItems Feed、搜索共享的知文卡片组装
      * @param feedPublicCache 首页公共 Feed 本地缓存
      * @param feedMineCache 我的发布 Feed 本地缓存
      * @param hotKey 热点 Key 检测器，用于动态延长 TTL
@@ -55,6 +57,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
             StringRedisTemplate redis,
             ObjectMapper objectMapper,
             CounterService counterService,
+            FeedItemAssembler feedItems,
             @Qualifier("feedPublicCache") Cache<String, FeedPageResponse> feedPublicCache,
             @Qualifier("feedMineCache") Cache<String, FeedPageResponse> feedMineCache,
             HotKeyDetector hotKey
@@ -63,6 +66,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.counterService = counterService;
+        this.feedItems = feedItems;
         this.feedPublicCache = feedPublicCache;
         this.feedMineCache = feedMineCache;
         this.hotKey = hotKey;
@@ -74,8 +78,8 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
      * @param size 每页大小
      * @return Redis/Page 缓存的 Key
      */
-    private String cacheKey(int page, int size) {
-        return "feed:public:" + size + ":" + page + ":v" + LAYOUT_VER;
+    private String cacheKey(int page, int size, String version) {
+        return "feed:public:" + size + ":" + page + ":v" + LAYOUT_VER + ":g" + version;
     }
 
     /**
@@ -90,13 +94,14 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         int safeSize = Math.min(Math.max(size, 1), 50);
         int safePage = Math.max(page, 1);
         // 这个 localPageKey 是本地缓存的页面 Key（非 Redis）
-        String localPageKey = cacheKey(safePage, safeSize);
+        String version = FeedCacheVersion.current(redis, FeedCacheVersion.PUBLIC_KEY);
+        String localPageKey = cacheKey(safePage, safeSize, version);
 
         // 按小时分片的片段缓存键：降低跨小时内容更新导致的大面积失效风险
         // 将分页维度（size/page）与时间维度（hourSlot）组合，避免热门页在整站失效时同时回源
         long hourSlot = System.currentTimeMillis() / 3600000L;
-        String idsKey = "feed:public:ids:" + safeSize + ":" + hourSlot + ":" + safePage;
-        String hasMoreKey = "feed:public:ids:" + safeSize + ":" + hourSlot + ":" + safePage + ":hasMore";
+        String idsKey = "feed:public:ids:v" + LAYOUT_VER + ":g" + version + ":" + safeSize + ":" + hourSlot + ":" + safePage;
+        String hasMoreKey = idsKey + ":hasMore";
 
         // L1: 先从本地缓存拿数据，高并发时抗 80% 流量
         FeedPageResponse local = feedPublicCache.getIfPresent(localPageKey);
@@ -158,7 +163,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
             }
 
             // 构建基础列表（计数已填充），liked/faved 置为 null 以免污染用户维度缓存
-            List<FeedItemResponse> items = mapRowsToItems(rows, null, false);
+            List<FeedItemResponse> items = feedItems.assemble(rows, null, false);
 
             FeedPageResponse respForCache = new FeedPageResponse(items, safePage, safeSize, hasMore);
             // 片段缓存（ids/item/count）TTL 更长并加入随机抖动，降低同一时刻大量过期
@@ -167,7 +172,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
             Duration frTtl = Duration.ofSeconds(baseTtl + jitter);
 
             // 写入片段缓存与本地缓存
-            writeCaches(localPageKey, idsKey, hasMoreKey, safeSize, rows, items, hasMore, frTtl);
+            writeCaches(localPageKey, idsKey, hasMoreKey, rows, items, hasMore, frTtl);
             feedPublicCache.put(localPageKey, respForCache);
 
             // 返回时覆盖用户维度状态，不写回缓存
@@ -249,7 +254,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         // 需要展示知文的 ID 列表
         List<String> idList = redis.opsForList().range(idsKey, 0, size - 1);
         String hasMoreStr = redis.opsForValue().get(hasMoreKey);
-        if (idList == null || idList.isEmpty()) {
+        if (idList == null || idList.isEmpty() || hasMoreStr == null) {
             return null;
         }
 
@@ -308,28 +313,24 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
                     base.isTop())
             );
         }
-        // hasMore 优先使用软缓存值；若缺失，则以“满页”作为兜底判断
-        boolean hasMore = hasMoreStr != null ? "1".equals(hasMoreStr) : (idList.size() == size);
-
-        return new FeedPageResponse(enriched, page, size, hasMore);
+        return new FeedPageResponse(enriched, page, size, "1".equals(hasMoreStr));
     }
 
     /**
-     * 写入片段缓存与软缓存：
+     * 写入分页与内容片段缓存：
      * - idsKey：ID 列表（中 TTL）
      * - item：条目片段（中 TTL）
-     * - hasMore：软缓存，满页时缓存 true 10~20s，否则 10s
+     * - hasMore：与 ID 列表同 TTL，保留最后一页恰好填满时的分页状态
      * 注意：不再写入 Redis 整页缓存 (pageKey)，避免双重存储。
      * @param pageKey 页面缓存 Key (用于反向索引引用)
      * @param idsKey ID 列表 Key
      * @param hasMoreKey 软缓存 Key
-     * @param size 每页大小
      * @param rows 原始行数据
      * @param items 条目列表（计数已填充，liked/faved 为空）
      * @param hasMore 是否还有更多
      * @param frTtl 片段缓存 TTL
      */
-    private void writeCaches(String pageKey, String idsKey, String hasMoreKey, int size, List<KnowPostFeedRow> rows, List<FeedItemResponse> items, boolean hasMore, Duration frTtl) {
+    private void writeCaches(String pageKey, String idsKey, String hasMoreKey, List<KnowPostFeedRow> rows, List<FeedItemResponse> items, boolean hasMore, Duration frTtl) {
         List<String> idVals = new ArrayList<>();
 
         for (KnowPostFeedRow r : rows) {
@@ -337,18 +338,10 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         }
 
         if (!idVals.isEmpty()) {
-            redis.opsForList().leftPushAll(idsKey, idVals);
+            redis.opsForList().rightPushAll(idsKey, idVals);
             redis.expire(idsKey, frTtl);
-            // 软缓存 hasMore：仅在满页时缓存 true，TTL 很短
-            if (idVals.size() == size && hasMore) {
-                redis.opsForValue().set(hasMoreKey, "1", Duration.ofSeconds(10 + ThreadLocalRandom.current().nextInt(11)));
-            } else {
-                redis.opsForValue().set(hasMoreKey, hasMore ? "1" : "0", Duration.ofSeconds(10));
-            }
+            redis.opsForValue().set(hasMoreKey, hasMore ? "1" : "0", frTtl);
         }
-
-        // 页面键集合索引，用于按页面维度批量失效与清理（即使没有 Redis 整页缓存，依然保留反向索引用于本地缓存通知或其他用途）
-        redis.opsForSet().add("feed:public:pages", pageKey);
 
         for (FeedItemResponse it : items) {
             // 反向索引：按小时为每个内容建立“页面引用关系”，支持内容更新时快速定位受影响页面
@@ -373,7 +366,8 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
      * @return Redis 页面缓存 Key
      */
     private String myCacheKey(long userId, int page, int size) {
-        return "feed:mine:" + userId + ":" + size + ":" + page;
+        String version = FeedCacheVersion.current(redis, FeedCacheVersion.mineKey(userId));
+        return "feed:mine:" + userId + ":" + size + ":" + page + ":g" + version;
     }
 
     /**
@@ -421,7 +415,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         boolean hasMore = rows.size() > safeSize;
         if (hasMore) rows = rows.subList(0, safeSize);
 
-        List<FeedItemResponse> items = mapRowsToItems(rows, userId, true);
+        List<FeedItemResponse> items = feedItems.assemble(rows, userId, true);
 
         FeedPageResponse resp = new FeedPageResponse(items, safePage, safeSize, hasMore);
         try {
@@ -434,64 +428,6 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         } catch (Exception ignored) {}
         log.info("feed.mine source=db key={} page={} size={} user={} hasMore={}", key, safePage, safeSize, userId, hasMore);
         return resp;
-    }
-
-    /**
-     * 解析 JSON 数组字符串为 List<String>。
-     * @param json JSON 数组字符串
-     * @return 字符串列表；解析失败或空字符串返回空列表
-     */
-    private List<String> parseStringArray(String json) {
-        if (json == null || json.isBlank()) return Collections.emptyList();
-        try {
-            return objectMapper.readValue(json, new TypeReference<>() {
-            });
-        } catch (Exception e) {
-            return Collections.emptyList();
-        }
-    }
-
-    /**
-     * 将数据库行映射为响应条目。
-     * 计数通过计数服务填充；liked/faved 按需计算；isTop 仅在个人列表返回。
-     * @param rows 查询结果行
-     * @param userIdNullable 当前用户 ID（可空）
-     * @param includeIsTop 是否在响应中包含 isTop
-     * @return 条目列表
-     */
-    private List<FeedItemResponse> mapRowsToItems(List<KnowPostFeedRow> rows, Long userIdNullable, boolean includeIsTop) {
-        List<FeedItemResponse> items = new ArrayList<>(rows.size());
-
-        for (KnowPostFeedRow r : rows) {
-            List<String> tags = parseStringArray(r.getTags());
-            List<String> imgs = parseStringArray(r.getImgUrls());
-            String cover = imgs.isEmpty() ? null : imgs.getFirst();
-
-            Map<String, Long> counts = counterService.getCounts("knowpost", String.valueOf(r.getId()), List.of("like", "fav"));
-            Long likeCount = counts.getOrDefault("like", 0L);
-            Long favoriteCount = counts.getOrDefault("fav", 0L);
-
-            Boolean liked = userIdNullable != null && counterService.isLiked("knowpost", String.valueOf(r.getId()), userIdNullable);
-            Boolean faved = userIdNullable != null && counterService.isFaved("knowpost", String.valueOf(r.getId()), userIdNullable);
-            Boolean isTop = includeIsTop ? r.getIsTop() : null;
-
-            items.add(new FeedItemResponse(
-                    String.valueOf(r.getId()),
-                    r.getTitle(),
-                    r.getDescription(),
-                    cover,
-                    tags,
-                    r.getAuthorAvatar(),
-                    r.getAuthorNickname(),
-                    r.getAuthorTagJson(),
-                    likeCount,
-                    favoriteCount,
-                    liked,
-                    faved,
-                    isTop
-            ));
-        }
-        return items;
     }
 
 

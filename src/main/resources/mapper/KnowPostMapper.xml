@@ -68,7 +68,8 @@
     <update id="publish">
         UPDATE know_posts
         SET status = 'published', publish_time = NOW(), update_time = NOW()
-        WHERE id = #{id} AND creator_id = #{creatorId}
+        WHERE id = #{id} AND creator_id = #{creatorId} AND status = 'draft'
+          AND content_object_key IS NOT NULL AND NULLIF(TRIM(title), '') IS NOT NULL
     </update>
 
     <!-- 设置置顶 -->
@@ -108,7 +109,25 @@
         FROM know_posts p
         JOIN users u ON p.creator_id = u.id
         WHERE p.status = 'published' AND p.visible = 'public'
-        ORDER BY p.publish_time DESC
+        ORDER BY p.publish_time DESC, p.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="searchPublic" resultType="com.tongji.knowpost.model.KnowPostFeedRow">
+        SELECT p.id, p.title, p.description, p.tags, p.img_urls AS imgUrls, u.avatar AS authorAvatar,
+               u.nickname AS authorNickname, u.tags_json AS authorTagJson, p.publish_time AS publishTime
+        FROM know_posts p
+        JOIN users u ON p.creator_id = u.id
+        WHERE p.status = 'published' AND p.visible = 'public'
+        <choose>
+            <when test="prefixOnly">AND LOCATE(#{keyword}, p.title) = 1</when>
+            <otherwise>
+                AND (LOCATE(#{keyword}, p.title) > 0 OR LOCATE(#{keyword}, p.description) > 0
+                     OR LOCATE(#{keyword}, CAST(p.tags AS CHAR)) > 0)
+            </otherwise>
+        </choose>
+        <if test="tagsJson != null">AND JSON_CONTAINS(p.tags, #{tagsJson})</if>
+        ORDER BY p.publish_time DESC, p.id DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

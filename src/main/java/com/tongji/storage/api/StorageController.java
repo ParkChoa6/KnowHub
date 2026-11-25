@@ -6,6 +6,7 @@ import com.tongji.auth.token.JwtService;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.model.KnowPost;
 import com.tongji.storage.OssStorageService;
+import com.tongji.storage.LocalObjectStorage;
 import com.tongji.storage.api.dto.StoragePresignRequest;
 import com.tongji.storage.api.dto.StoragePresignResponse;
 import jakarta.validation.Valid;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -30,6 +32,7 @@ public class StorageController {
     private final OssStorageService ossStorageService;
     private final JwtService jwtService;
     private final KnowPostMapper knowPostMapper;
+    private final Optional<LocalObjectStorage> localStorage;
 
     /**
      * 获取用于直传的 PUT 预签名 URL。
@@ -48,8 +51,11 @@ public class StorageController {
 
         // 权限校验：postId 必须属于当前用户
         KnowPost post = knowPostMapper.findById(postId);
-        if (post == null || post.getCreatorId() == null || post.getCreatorId() != userId) {
+        if (post == null || "deleted".equals(post.getStatus()) || post.getCreatorId() == null || post.getCreatorId() != userId) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "草稿不存在或无权限");
+        }
+        if (localStorage.isPresent()) {
+            return localStorage.get().createUpload(postId, request.scene(), request.contentType());
         }
 
         String scene = request.scene();

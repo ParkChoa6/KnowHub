@@ -2,6 +2,8 @@
 
 此工作区基于 [知光后端 G-Pegasus/zhiguang_be](https://github.com/G-Pegasus/zhiguang_be) 复现，保留上游历史。适合学习 Java 后端的认证、用户关系、计数消息与 Feed 缓存。
 
+社区前端位于相邻的 `KnowHub-web` 工作区。本地社区入口为 `http://127.0.0.1:18082/`，通过同源代理调用本机 Java API。可浏览、搜索、登录、发帖和互动。
+
 - [本地部署](docs/DEPLOYMENT.md)
 - [架构与源码审计](docs/ARCHITECTURE.md)
 - [实测报告](docs/TEST_REPORT.md)

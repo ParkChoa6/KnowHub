@@ -1,5 +1,38 @@
 # 本地部署
 
+## 启动社区前端与后端
+
+项目由相邻的 `KnowHub` 和 `KnowHub-web` 两个本地 Git 工作区组成。完整社区入口为 `http://127.0.0.1:18082/`，Spring Boot API 默认为 `18080`。前端沿用上游 React 页面，通过同源 `/api/*` 代理调用接口。上传文件写入本地磁盘，搜索查询公开的 MySQL 标题、摘要和标签。
+
+**Docker Compose**（两个工作区位于同一父目录）
+
+```powershell
+pwsh -File scripts/init-local.ps1
+docker compose --profile community config --quiet
+docker compose --profile community up -d --build --wait
+```
+
+API 和社区入口都只映射到回环地址，容器上传文件位于 `upload-data` 数据卷。可以通过 `KNOWHUB_FRONTEND_DIR` 配置其他本地前端目录。
+
+**Windows 原生**（先按下文启动 MySQL、Redis、Kafka 与 Java API）
+
+```powershell
+cd ../KnowHub-web
+npm.cmd ci
+npm.cmd run build
+npm.cmd run preview
+```
+
+前端从 `.env.example` 所列变量读取代理目标和端口。原生上传缺省路径为后端的 `.local/uploads`。注册的验证码由本地发送器写入后端日志，已注册用户可以用密码登录。如需重跑网页代理验收，在后端目录执行：
+
+```powershell
+python -B scripts/check_community.py --api-log .local/api.log --output .local/community-http.json --credentials-output .local/community-login.json
+```
+
+验收脚本创建隔离测试账号和测试知文，指定的账号文件留在 `.local`，不包含在提交中。
+
+## 单独启动后端
+
 推荐 Docker Engine 与 Docker Compose v2。另需 PowerShell、OpenSSL（生成 RSA 密钥）和 Python 3（验证 HTTP）。Compose 使用 MySQL 8.0、Redis 7.4、Kafka 3.9.1 KRaft，镜像内用 JDK 21 和 Maven 构建。所有业务依赖位于 Compose 内部网络，主机只开放 API 的 `127.0.0.1:18080`。本地夹具包含 12 条发布态内容。
 
 ```powershell

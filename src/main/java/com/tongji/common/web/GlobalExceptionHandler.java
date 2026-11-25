@@ -11,6 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -72,6 +73,13 @@ public class GlobalExceptionHandler {
         body.put("code", ErrorCode.BAD_REQUEST.getCode());
         body.put("message", "上传文件不能超过10MB");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleHttpStatus(ResponseStatusException ex) {
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of(
+                "code", Integer.toString(ex.getStatusCode().value()),
+                "message", ex.getReason() == null ? "请求的内容不可访问" : ex.getReason()));
     }
 
     /**

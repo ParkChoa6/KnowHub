@@ -1,5 +1,17 @@
 # 实测报告
 
+## 社区前端接入验收
+
+2026-11-25 在本机使用构建后的 React 前端和 Java 后端。Maven 32 个测试全部通过，TypeScript 编译和 Vite 构建通过，社区 Compose 配置通过解析校验。
+
+| 入口 | 实测 |
+| --- | --- |
+| 浏览器 | 使用测试账号密码登录，打开示例知文，关注、点赞和收藏。通过创作页面发布 Markdown，跳转详情后正文正确，搜索和个人主页均可找到新帖。 |
+| 同源 API | 测试注册、密码登录、修改资料、头像和配图上传、正文校验、发布与重试、匿名浏览和搜索、关注列表与计数。设置私密后，从 Feed 和搜索移除，文件与详情仅作者可读。 |
+| Feed 回归 | 同一页首次从 MySQL 回源，待 Caffeine 过期后命中 Redis 片段。知文 ID 序列一致，最后一页恰好填满时两次均返回 `hasMore=false`。 |
+
+原始验收记录见 [同源 HTTP](evidence/community-http-20261125.json) 和 [Feed 顺序与翻页](evidence/community-feed-20261125.json)。容器全栈运行仍需 Docker Engine，本次实际运行使用 Windows 原生服务。
+
 实验日期 2026-11-25。上游基线 `aa2b50c`。本地 Windows 通过 Java 21.0.13.1、Maven 3.9.12、MySQL 8.0.45、Redis Windows 8.10.3 和 Kafka 4.2.2 运行 API。固定 12 条 SQL 发布态夹具，核心脚本每次注册独立账号。原始脱敏数据见 [HTTP 与 Feed 样本](evidence/core-feed-20261125.json) 和 [Kafka 异常后复测](evidence/core-after-kafka-error-20261125.json)。
 
 | 检查 | 结果 |

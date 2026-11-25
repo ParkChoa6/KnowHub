@@ -16,3 +16,7 @@
 | HTTP 验证与 Feed 冷热对照工具 | `scripts/check_core.py`、`scripts/check_follow_rollback.py`，固定夹具和脱敏证据。 |
 
 JWT、关系 Outbox/Canal、计数 Bitmap/Lua、Kafka 聚合、分级缓存和热点检测均来自原项目。自己的简历条目聚焦复现、测试、真实修复与可复现实验。
+
+## 社区前端接入
+
+React 社区页面来自 [G-Pegasus/zhiguang_fe](https://github.com/G-Pegasus/zhiguang_fe) 的 `fef10df`，相邻工作区保留来源及 7 条上游提交。审查可见文件与历史未发现项目许可证。二次开发包括前端同源代理、密码登录入口、可运行的本地发帖与搜索、前后端 Compose 编排，以及基于真实页面和 API 的验收。Java 本地配置新增磁盘存储、MySQL 搜索和关注主表读路径，并修复 Feed 缓存顺序、发布后的缓存刷新和详情缓存的可见性检查。

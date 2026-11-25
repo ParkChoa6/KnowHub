@@ -1,6 +1,9 @@
 spring:
   application:
     name: knowhub
+  datasource:
+    hikari:
+      connection-init-sql: "SET time_zone = '+00:00'"
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:19092}
     consumer:
@@ -33,3 +36,12 @@ management:
     web:
       exposure:
         include: "health,info"
+oss:
+  public-domain: /api/v1/storage/local
+knowhub:
+  auth:
+    default-avatar-url: ""
+  storage:
+    directory: ${KNOWHUB_STORAGE_DIR:.local/uploads}
+  rag:
+    indexing-enabled: false

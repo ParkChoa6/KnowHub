@@ -65,8 +65,10 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_PRIVATE_KEY: file:/run/knowhub/private.pem
       JWT_PUBLIC_KEY: file:/run/knowhub/public.pem
+      KNOWHUB_STORAGE_DIR: /var/lib/knowhub/uploads
     volumes:
       - ./.local/keys:/run/knowhub:ro
+      - upload-data:/var/lib/knowhub/uploads
     depends_on:
       mysql:
         condition: service_healthy
@@ -80,7 +82,22 @@ services:
       timeout: 4s
       retries: 15
       start_period: 45s
+  web:
+    profiles: ["community"]
+    build:
+      context: ${KNOWHUB_FRONTEND_DIR:-../KnowHub-web}
+    ports:
+      - "127.0.0.1:${KNOWHUB_WEB_PORT:-18082}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
 volumes:
   mysql-data:
   redis-data:
   kafka-data:
+  upload-data:

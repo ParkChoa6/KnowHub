@@ -1,0 +1,8 @@
+{
+  "web": "production assets and same-origin API proxy",
+  "auth": "register with local verification, password login, authenticated /me, profile edit and avatar upload",
+  "publishing": "draft, early publish rejected, Markdown and PNG upload, publication time and repeat submission",
+  "read": "public detail, object round-trip, pre-warmed Feed refresh, personal publications, search and suggestions",
+  "interaction": "like/favorite state and duplicate suppression, follow/unfollow, relation lists and counters",
+  "visibility": "private post removed from Feed and search, other readers denied, author retains access"
+}

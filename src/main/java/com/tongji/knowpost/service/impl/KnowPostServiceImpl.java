@@ -3,6 +3,7 @@ package com.tongji.knowpost.service.impl;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.tongji.counter.service.UserCounterService;
 import com.tongji.knowpost.service.KnowPostService;
+import com.tongji.knowpost.service.FeedCacheVersion;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.common.exception.BusinessException;
@@ -26,6 +27,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -53,7 +56,7 @@ public class KnowPostServiceImpl implements KnowPostService {
     private final Cache<String, KnowPostDetailResponse> knowPostDetailCache;
     private final HotKeyDetector hotKey;
     private static final Logger log = LoggerFactory.getLogger(KnowPostServiceImpl.class);
-    private static final int DETAIL_LAYOUT_VER = 1;
+    private static final int DETAIL_LAYOUT_VER = 2;
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
     private final RagIndexService ragIndexService;
     private final OutboxMapper outboxMapper;
@@ -178,6 +181,7 @@ public class KnowPostServiceImpl implements KnowPostService {
         }
 
         invalidateCache(id);
+        refreshFeedsAfterCommit(creatorId, id);
     }
 
     /**
@@ -188,8 +192,15 @@ public class KnowPostServiceImpl implements KnowPostService {
         int updated = mapper.publish(id, creatorId);
 
         if (updated == 0) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "草稿不存在或无权限");
+            KnowPost existing = mapper.findById(id);
+            if (existing != null && existing.getCreatorId() != null && existing.getCreatorId() == creatorId
+                    && "published".equals(existing.getStatus())) {
+                return;
+            }
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请确认草稿已填写标题并上传正文");
         }
+        invalidateCache(id);
+        refreshFeedsAfterCommit(creatorId, id);
         try {
             userCounterService.incrementPosts(creatorId, 1);
         } catch (Exception ignored) {}
@@ -225,6 +236,7 @@ public class KnowPostServiceImpl implements KnowPostService {
         }
 
         invalidateCache(id);
+        refreshFeedsAfterCommit(creatorId, id);
     }
 
     /**
@@ -245,6 +257,7 @@ public class KnowPostServiceImpl implements KnowPostService {
         }
 
         invalidateCache(id);
+        refreshFeedsAfterCommit(creatorId, id);
     }
 
     /**
@@ -269,6 +282,24 @@ public class KnowPostServiceImpl implements KnowPostService {
         }
 
         invalidateCache(id);
+        refreshFeedsAfterCommit(creatorId, id);
+    }
+
+    private void refreshFeedsAfterCommit(long creatorId, long postId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    invalidateCache(postId);
+                    try {
+                        redis.opsForValue().increment(FeedCacheVersion.PUBLIC_KEY);
+                        redis.opsForValue().increment(FeedCacheVersion.mineKey(creatorId));
+                    } catch (Exception exception) {
+                        log.warn("同步 Feed 缓存版本失败，将依赖缓存过期", exception);
+                    }
+                }
+            });
+        }
     }
 
     private boolean isValidVisible(String visible) {
@@ -474,6 +505,8 @@ public class KnowPostServiceImpl implements KnowPostService {
             
             // 5. 叠加实时数据（计数与用户状态）并返回
             return enrichDetailResponse(base, uid, true);
+        } catch (BusinessException denied) {
+            throw denied;
         } catch (Exception ignored) {
             // 反序列化失败等异常情况，视为未命中，回源修复
             return null;
@@ -489,6 +522,11 @@ public class KnowPostServiceImpl implements KnowPostService {
      * @return 叠加了最新状态的响应对象
      */
     private KnowPostDetailResponse enrichDetailResponse(KnowPostDetailResponse base, Long uid, boolean refreshCounts) {
+        boolean publicPost = "public".equals(base.visible()) && base.publishTime() != null;
+        boolean owner = uid != null && uid.toString().equals(base.authorId());
+        if (!publicPost && !owner) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "无权限查看");
+        }
         Long likeCount = base.likeCount();
         Long favoriteCount = base.favoriteCount();
 

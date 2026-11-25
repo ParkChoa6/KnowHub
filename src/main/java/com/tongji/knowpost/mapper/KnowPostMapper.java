@@ -25,6 +25,10 @@ public interface KnowPostMapper {
     List<KnowPostFeedRow> listFeedPublic(@Param("limit") int limit,
                                          @Param("offset") int offset);
 
+    List<KnowPostFeedRow> searchPublic(@Param("keyword") String keyword, @Param("tagsJson") String tagsJson,
+                                      @Param("prefixOnly") boolean prefixOnly, @Param("limit") int limit,
+                                      @Param("offset") int offset);
+
     // 我的知文列表（当前用户已发布内容），置顶优先，其次按发布时间倒序。
     List<KnowPostFeedRow> listMyPublished(@Param("creatorId") long creatorId,
                                                                               @Param("limit") int limit,
