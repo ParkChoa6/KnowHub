@@ -2,9 +2,9 @@
 
 ## 来源与授权
 
-[上游仓库](https://github.com/G-Pegasus/zhiguang_be) 基线 `aa2b50c`。检查了仓库文件、可见 Git 历史、README 和授权关键词，未找到适用于原项目的开源许可证。Maven Wrapper 自带的第三方授权说明只适用于对应文件。GitHub 公开可见不等于取得独立重新发布的授权。本次保留 upstream 远端及原提交，在本地工作区完成复现与学习。外部发布前需要明确授权。 [GitHub 许可证说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
+Java 后端源自 [G-Pegasus/zhiguang_be](https://github.com/G-Pegasus/zhiguang_be)。React 前端源自 [G-Pegasus/zhiguang_fe](https://github.com/G-Pegasus/zhiguang_fe)。项目维护者已确认取得原开发者对本项目的发布授权。原有源码版权归原权利人，第三方组件依照各自的许可证。
 
-历史中存在 JWT 私钥路径，按已经公开处理；也发现过应用配置命中凭据形态，仅检查路径和类型。当前业务配置使用环境变量，本次新增本地 RSA 对及数据库、Redis 密码；Git 和 Docker 构建上下文均排除本地密钥、运行目录、环境文件、日志。保留原历史，未复制旧密钥到运行环境，也未重写历史。
+GitHub 发布分支保留原开发时间线及作者记录，并在独立副本中清理敏感历史。本地工作区保留原提交。JWT 签名密钥由初始化脚本生成，数据库及服务凭据通过环境变量注入。
 
 ## 本次改动
 
@@ -19,4 +19,4 @@ JWT、关系 Outbox/Canal、计数 Bitmap/Lua、Kafka 聚合、分级缓存和�
 
 ## 社区前端接入
 
-React 社区页面来自 [G-Pegasus/zhiguang_fe](https://github.com/G-Pegasus/zhiguang_fe) 的 `fef10df`，相邻工作区保留来源及 7 条上游提交。审查可见文件与历史未发现项目许可证。二次开发包括前端同源代理、密码登录入口、可运行的本地发帖与搜索、前后端 Compose 编排，以及基于真实页面和 API 的验收。Java 本地配置新增磁盘存储、MySQL 搜索和关注主表读路径，并修复 Feed 缓存顺序、发布后的缓存刷新和详情缓存的可见性检查。
+前端的发布版本见 [KnowHub-web](https://github.com/ParkChoa6/KnowHub-web)。二次开发包括前端同源代理、密码登录入口、可运行的本地发帖与搜索、前后端 Compose 编排，以及基于真实页面和 API 的验收。Java 本地配置新增磁盘存储、MySQL 搜索和关注主表读路径，并修复 Feed 缓存顺序、发布后的缓存刷新和详情缓存的可见性检查。

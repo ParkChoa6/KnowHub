@@ -1,86 +1,122 @@
-# 知汇 KnowHub｜技术知识分享平台
+<p align="center">
+  <img src="docs/assets/knowhub-hero.png" alt="知汇 KnowHub · 技术知识分享社区" width="100%">
+</p>
+<p align="center">
+  <img src="docs/assets/knowhub-stack.png" alt="Java 21、Spring Boot 3.2、MyBatis、MySQL、Redis、Kafka、Caffeine、React + Vite" width="100%">
+</p>
 
-此工作区基于 [知光后端 G-Pegasus/zhiguang_be](https://github.com/G-Pegasus/zhiguang_be) 复现，保留上游历史。适合学习 Java 后端的认证、用户关系、计数消息与 Feed 缓存。
+<p align="center">
+  <a href="#运行展示">运行展示</a> ·
+  <a href="#核心能力">核心能力</a> ·
+  <a href="#核心链路">核心链路</a> ·
+  <a href="#验证结果">验证结果</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#文档导航">文档导航</a>
+</p>
 
-社区前端位于相邻的 `KnowHub-web` 工作区。本地社区入口为 `http://127.0.0.1:18082/`，通过同源代理调用本机 Java API。可浏览、搜索、登录、发帖和互动。
+**知汇 KnowHub** 是一个技术知识分享社区。访客可以浏览和搜索公开知文，登录后可以用 Markdown 发布内容、关注作者、点赞和收藏。
 
-- [本地部署](docs/DEPLOYMENT.md)
-- [架构与源码审计](docs/ARCHITECTURE.md)
-- [实测报告](docs/TEST_REPORT.md)
-- [面试指南](docs/INTERVIEW_GUIDE.md)
-- [上游来源、授权与改动](docs/CONTRIBUTIONS.md)
+## 运行展示
 
-## 上游开发说明
-## 要求
+以下页面截自 2026 年 11 月 30 日运行的知汇本地站点。以 `Redis` 为关键词搜索，可从结果卡片打开对应的 Markdown 知文。
 
-- **JDK**: Java 21 (LTS)
-- **Maven**: 3.9.x 或更高（推荐使用仓库中的 Maven Wrapper）
+![知汇真实搜索页面，Redis 查询返回三篇知文](docs/assets/knowhub-live-search.jpg)
 
-## 本地开发配置
+<details>
+<summary>查看首页和知文详情的实机截图</summary>
 
-`application.yml` 的数据库口令、API Key 与 OSS 密钥从环境变量读取。原项目历史曾包含密钥文件，本地使用新生成的密钥。采用以下上游配置流程时，先补一份本地配置：
+**首页知文列表**
 
-```bash
-cp src/main/resources/application-local.yml.example src/main/resources/application-local.yml
+![知汇真实首页的知文卡片，左侧为主导航，底部提供分页](docs/assets/knowhub-live-home.jpg)
+
+**知文详情**
+
+![知汇真实知文详情页，展示作者、标签、互动入口和 Markdown 正文](docs/assets/knowhub-live-detail.jpg)
+
+</details>
+
+## 核心能力
+
+| 能力 | 当前实现 | 源码入口 |
+| --- | --- | --- |
+| 注册与登录 | Spring Security 验证 JWT，Redis 存储验证码和刷新令牌白名单。支持密码或验证码登录 | [AuthService](src/main/java/com/tongji/auth/service/AuthService.java) |
+| 发布与搜索 | 草稿、上传正文、确认内容、提交发布。`knowhub` 配置将文件写入本地磁盘，通过 MySQL 搜索公开知文 | [发布服务](src/main/java/com/tongji/knowpost/service/impl/KnowPostServiceImpl.java) · [知文 SQL](src/main/resources/mapper/KnowPostMapper.xml) |
+| 关注与取关 | 按用户对的唯一键加锁。关系状态变化时，业务行和 Outbox 事件同事务写入 | [RelationServiceImpl](src/main/java/com/tongji/relation/service/impl/RelationServiceImpl.java) |
+| 点赞与收藏 | Redis 分片 Bitmap 与 Lua 管理当前用户状态。有效变更发 Kafka 增量，由消费者聚合计数 | [CounterServiceImpl](src/main/java/com/tongji/counter/service/impl/CounterServiceImpl.java) · [计数消费者](src/main/java/com/tongji/counter/event/CounterAggregationConsumer.java) |
+| 首页 Feed | 公开知文按发布时间倒序分页，经 Caffeine、Redis 片段与 MySQL 读取，再补用户的点赞和收藏状态 | [KnowPostFeedServiceImpl](src/main/java/com/tongji/knowpost/service/impl/KnowPostFeedServiceImpl.java) |
+
+## 分层架构
+
+![知汇本地架构图，社区页面同源访问 Spring Boot API，业务层依赖 MySQL、Redis、Caffeine、Kafka 和本地文件](docs/assets/knowhub-architecture.png)
+
+本地配置从 MySQL 关注主表读取关系列表与计数。点赞与收藏的状态变化通过 Kafka 传递增量，由消费者聚合到 Redis。 [系统架构](docs/ARCHITECTURE.md) · [关注模块](docs/FOLLOW_SYSTEM.md)
+
+## 核心链路
+
+![关注接口调用链，从 JWT 和 Redis 限流，到 MySQL 锁定关系、事务内写 Outbox，再返回结果](docs/assets/knowhub-follow-flow.png)
+
+以关注作者为例，Java 从 JWT 取操作者 ID，Redis Lua 完成限流，再用 MySQL 唯一键和 `FOR UPDATE` 确认最新关系状态。已关注的重复请求保持原状态，首次关注或恢复关系才写 `FollowCreated`。Outbox 写失败时，关系更新随事务回滚。 [接口入口](src/main/java/com/tongji/relation/api/RelationController.java) · [关系 SQL](src/main/resources/mapper/RelationMapper.xml)
+
+## 验证结果
+
+| 验证项 | 实测结果 |
+| --- | --- |
+| 真实站点 | 11 月 30 日验证 Java API 健康检查为 `UP`、首页两页分别返回 12 条和 2 条、末页无后续内容，关键词搜索、公开详情和密码登录均通过 |
+| 点赞与收藏 | 11 月 30 日在独立草稿上验证两项计数均从 0 到 1，取消后回到 0。Kafka 消费位点推进 4 条，积压为 0 |
+| 移动布局 | 11 月 30 日在 390 像素宽的视口验证搜索页，导航与正文间距从约 199 像素缩至 12 像素，页面无横向溢出 |
+| 关注事务 | 11 月 25 日的 8 路并发重新关注仅 1 次生效。模拟 Outbox 写失败后返回 HTTP 500，关注记录随事务回滚 |
+| 分页缓存 | 11 月 25 日对照 MySQL 回源与 Redis 片段，知文 ID 顺序一致。最后一页恰好填满时两条路径均返回 `hasMore=false` |
+| 自动化构建 | 11 月 25 日 Maven 32 项测试通过。11 月 30 日 TypeScript 检查与 Vite 构建通过 |
+
+测试环境、用例与可重复执行的步骤见实测报告。 [实测报告](docs/TEST_REPORT.md) · [11 月 30 日主站复测记录](docs/evidence/local-recovery-20261130.json) · [Feed 缓存样本](docs/evidence/community-feed-20261125.json)
+
+## 快速开始
+
+克隆 `KnowHub` 后端和 `KnowHub-web` 前端到同一父目录。
+
+```shell
+git clone https://github.com/ParkChoa6/KnowHub.git
+git clone https://github.com/ParkChoa6/KnowHub-web.git
 ```
 
-填入自己的本地值后，用 `local` profile 启动：
+先按部署文档准备 Java 21、MySQL、Redis、Kafka 和本地 JWT 密钥，并启动 Java API。 [完整部署步骤](docs/DEPLOYMENT.md)
 
-```bash
-./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+在 `KnowHub-web` 目录启动前端。
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+npm.cmd run preview
 ```
 
-`application-local.yml` 已在 `.gitignore` 中，不会被提交。
+| 服务 | 本地地址 |
+| --- | --- |
+| 社区页面 | [127.0.0.1:18082](http://127.0.0.1:18082/) |
+| Java API 健康检查 | [127.0.0.1:18080/actuator/health](http://127.0.0.1:18080/actuator/health) |
 
-需要填的变量：
+业务联调在 Windows 原生服务上完成。Compose 编排已通过配置解析校验。 [Compose 文件](compose.yml)
 
-| 变量 | 说明 |
-|---|---|
-| `MYSQL_PASSWORD` | 本地 MySQL root 口令；库名默认 `zhiguang`，建表语句见 `db/schema.sql` |
-| `REDIS_PASSWORD` | 本地 Redis 口令，没设密码就留空 |
-| `DEEPSEEK_API_KEY` | AI 摘要用，留空则该功能报错，其余功能正常 |
-| `OPENAI_API_KEY` | RAG 向量检索用（阿里云百炼 DashScope），同上 |
-| `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` / `OSS_BUCKET` | 图片视频直传用，留空则发布带图知文会失败 |
+## 仓库结构
 
-JWT 签名密钥（`src/main/resources/keys/`）同样不在仓库里，本地自行生成一对：
+```text
+KnowHub/
+├── src/main/java/com/tongji/    认证、关注、知文、计数及存储
+├── src/main/resources/          运行配置、MyBatis Mapper 与 Redis Lua
+├── db/schema.sql               MySQL 表结构
+├── scripts/                    本地初始化、示例数据与 HTTP 回归
+├── docs/                       部署、源码手册和实测证据
+└── compose.yml                 本地服务编排
 
-```bash
-mkdir -p src/main/resources/keys && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out src/main/resources/keys/private.pem && openssl rsa -pubout -in src/main/resources/keys/private.pem -out src/main/resources/keys/public.pem
+KnowHub-web/                    相邻的 React 社区前端工作区
 ```
 
-使用 Docker Compose 运行知汇学习环境，见 [本地部署](docs/DEPLOYMENT.md)。
+## 文档导航
 
-<div style="display: flex; gap: 10px;">
-  <img src="http://zhiguangapp.oss-cn-beijing.aliyuncs.com/posts/262804640385601536/images/20251226/11a8438f.png" width="250" />
-  <img src="http://zhiguangapp.oss-cn-beijing.aliyuncs.com/posts/262804640385601536/images/20251226/4035ca79.png" width="250" />
-  <img src="http://zhiguangapp.oss-cn-beijing.aliyuncs.com/posts/262804640385601536/images/20251226/40b80f25.png" width="250" />
-</div>
+| 文档 | 适合查阅 |
+| --- | --- |
+| [Java 后端学习手册](docs/LEARNING_GUIDE.md) | 从页面操作追到源码，复做关注事务与 Feed 缓存实验 |
+| [本地部署](docs/DEPLOYMENT.md) | 环境变量、启动命令、示例数据与日志 |
+| [实测报告](docs/TEST_REPORT.md) | 实际运行范围、用例与原始结果 |
+| [面试指南](docs/INTERVIEW_GUIDE.md) | 项目介绍、并发、事务、消息与缓存追问 |
 
-![文档1](http://zhiguangapp.oss-cn-beijing.aliyuncs.com/posts/262804640385601536/images/20251226/43eb8fe1.png)
-![文档2](http://zhiguangapp.oss-cn-beijing.aliyuncs.com/posts/262804640385601536/images/20251226/42b24575.png)
-
-# 知光平台-知识获取与分享社区
-后端 & 前端开发（前端采用 AI 辅助开发）
-- **后端地址**：https://github.com/G-Pegasus/zhiguang_be
-- **前端地址**：https://github.com/G-Pegasus/zhiguang_fe
-- **项目概述**：知识社区 APP（后续考虑支持付费），支持发布知识、点赞/收藏、关注取关、首页 Feed 展示与对象存储直传，AI 生成摘要等等。项目各模块进行了充分详细的设计以满足高并发和高可用需求
-- **技术栈**：后端 Java 21 + Spring Boot + Spring Security + Spring AI + RAG + MyBatis + MySQL + Redis + Kafka + Caffeine + 阿里云 OSS + Canal + Elasticsearch ；前端 React + Vite
-- **项目细节与亮点**：
-    - **认证系统**：开发基于 Spring Security 的 JWT 双令牌认证系统，采用 RS256 签名 + Redis 刷新令牌白名单，实现 15 分钟访问令牌 + 7 天刷新令牌的安全会话管理，支持即时令牌撤销，兼顾高安全与高性能。
-    - **计数系统**：笔记维度(点赞收藏)与用户维度(关注取关) 以 Redis 作为底层存储系统，采用定制化 Redis SDS 二进制紧凑计数，使用 Lua 脚本进行原子更新，并实现了采样一致性校验与自愈重建。定制化 Redis SDS
-    - **发布系统**：采用渐进式发布流程，发布的图片、视频，Markdown 文档等都存入 OSS 对象存储系统，采用后端发布预签名+前端直传的形式上传，节省前后端传输资源渐进式发布流程。并接入 DeepSeek AI 一键生成文章摘要。
-    - **用户关系系统**：实现关注功能，采用一主多从+事件驱动模型。粉丝表，计数系统，列表缓存都作为关注表的伪从。关注事件发生时，在同一事务中插入关注表和 Outbox 表，使用 Canal 订阅 Outbox 表的 binlog，并将变更事件发布到 Kafka 异步更新其他数据源。Outbox 模式
-    - **点赞系统**：采用异步写+写聚合Kafka 异步写+写聚合的形式应对高并发写场景。采用位图的结构高效实现幂等和判重。读取遇到异常或缺失时，基于位图做按需重建，保证最终一致。并用 Kafka 做“灾难回放”的兜底操作。分片位图+计数重建策略
-    - **Feed 流**：采用三级缓存架构且设计了缓存一致性策略，本地 Caffeine + Redis 页面缓存 + Redis 片段缓存。自定义 hotkey 探测机制自定义 hotkey 探测，基于热点检测按层级延长缓存时长，叠加随机抖动抗雪崩。并设置单飞锁(single-flight)避免同一页并发回源风暴。Feed 三级缓存设计
-    - **搜索系统**：基于 Elasticsearch 构建内容搜索与联想建议功能，支持关键词检索，标签过滤，采用 search_after 游标分页保证深分页稳定性。同时通过 function_score 融合 BM25 相关性与点赞等业务权重优化排序，保证结果的相关性；并使用 ES 的 completion suggester 实现低延迟前缀联想。
-    - **AI 问答系统**：开发知光平台 RAG 知识问答系统，实现用户调用接口→索引检查→向量检索→Prompt 构造→大模型流式生成的全流程，通过合理分块、幂等删除保持单一版本、预索引减少首次提问等待时间等，显著提升用户围绕单篇知文的智能问答效率与准确性。
-
-# 项目前端页面展示
-<div style="display: flex; gap: 10px;">
-  <img src="https://free.picui.cn/free/2026/03/29/69c8db2c32d74.png" width="800" />
-  <img src="https://free.picui.cn/free/2026/03/29/69c8db2ead009.png" width="800" />
-  <img src="https://free.picui.cn/free/2026/03/29/69c8db2b93e32.png" width="800" />
-  <img src="https://free.picui.cn/free/2026/03/29/69c8db2b89818.png" width="800" />
-  <img src="https://free.picui.cn/free/2026/03/29/69c8db2bd181e.png" width="800" />
-  <img src="https://free.picui.cn/free/2026/03/29/69c8db2c30a4b.png" width="800" />
-</div>
+[贡献记录与授权](docs/CONTRIBUTIONS.md)

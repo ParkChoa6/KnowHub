@@ -1,0 +1,78 @@
+{
+  "date": "2026-11-30",
+  "timezone": "Asia/Shanghai",
+  "environment": "Windows native KnowHub deployment",
+  "fault": {
+    "dependency_ports_without_listeners": [
+      13306,
+      16379,
+      19092
+    ],
+    "api_and_frontend_listeners_present": true,
+    "feed_failure": "Redis cache version read timeout",
+    "login_failure": "MySQL communications error",
+    "counter_read_after_dependency_restart": "Redisson closed connection"
+  },
+  "recovery": {
+    "started_existing_dependency_data": true,
+    "api_process_restarted": true,
+    "counter_consumer_partition_assignment_observed": true
+  },
+  "http": {
+    "health": "UP",
+    "feed": [
+      {
+        "items": 12,
+        "has_more": true
+      },
+      {
+        "items": 2,
+        "has_more": false
+      }
+    ],
+    "search_redis_count": 3,
+    "public_article_detail_passed": true,
+    "test_account_password_login": true,
+    "interaction": {
+      "before": {
+        "like": 0,
+        "fav": 0
+      },
+      "after_add": {
+        "like": 1,
+        "fav": 1
+      },
+      "after_remove": {
+        "like": 0,
+        "fav": 0
+      }
+    },
+    "kafka_counter_agg": {
+      "before": {
+        "current_offset": 33,
+        "log_end_offset": 33,
+        "lag": 0
+      },
+      "after": {
+        "current_offset": 37,
+        "log_end_offset": 37,
+        "lag": 0
+      }
+    },
+    "test_draft_soft_deleted": true,
+    "test_session_logged_out": true
+  },
+  "browser": {
+    "live_feed_page_1_cards": 12,
+    "live_feed_page_2_cards": 2,
+    "mobile_search": {
+      "viewport_width_px": 390,
+      "viewport_height_px": 844,
+      "navigation_to_content_before_px": 199,
+      "navigation_to_content_after_px": 12,
+      "client_width_px": 390,
+      "scroll_width_px": 390
+    }
+  },
+  "frontend_build_passed": true
+}

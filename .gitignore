@@ -5,10 +5,7 @@ target/
 .kotlin
 
 ### IntelliJ IDEA ###
-.idea/modules.xml
-.idea/jarRepositories.xml
-.idea/compiler.xml
-.idea/libraries/
+.idea/
 *.iws
 *.iml
 *.ipr
@@ -51,7 +48,6 @@ src/main/resources/application-local.yml
 ### 运行产物 ###
 # 后端日志里有验证码明文（LoggingCodeSender 只打日志不发送），绝不能提交
 *.log
-.idea/claudeCodeTabState.xml
 # KnowHub local deployment
 .local/
 .env

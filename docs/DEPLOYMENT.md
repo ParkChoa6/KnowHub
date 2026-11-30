@@ -2,7 +2,7 @@
 
 ## 启动社区前端与后端
 
-项目由相邻的 `KnowHub` 和 `KnowHub-web` 两个本地 Git 工作区组成。完整社区入口为 `http://127.0.0.1:18082/`，Spring Boot API 默认为 `18080`。前端沿用上游 React 页面，通过同源 `/api/*` 代理调用接口。上传文件写入本地磁盘，搜索查询公开的 MySQL 标题、摘要和标签。
+将 [KnowHub 后端](https://github.com/ParkChoa6/KnowHub) 和 [KnowHub-web 前端](https://github.com/ParkChoa6/KnowHub-web) 克隆到同一父目录。完整社区入口为 `http://127.0.0.1:18082/`，Spring Boot API 默认为 `18080`。前端沿用上游 React 页面，通过同源 `/api/*` 代理调用接口。上传文件写入本地磁盘，搜索查询公开的 MySQL 标题、摘要和标签。
 
 **Docker Compose**（两个工作区位于同一父目录）
 
